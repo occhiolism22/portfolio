@@ -196,7 +196,7 @@
   }
   .flip-bar button:hover { background: var(--sand); }
   .flip-bar .fb-arrow { font-size: 20px; padding: .05rem .9rem .15rem; }
-  .flip-bar .fb-label { min-width: 11rem; text-align: center; }
+  .flip-bar .fb-label { min-width: 13rem; text-align: center; }
   .flip-bar .fb-spacer { flex: 1; }
 
   /* ---------- Eingebettetes Video (mittig) ---------- */
@@ -402,9 +402,9 @@
 <div id="cursor" aria-hidden="true"><span></span></div>
 
 <script>
-  // Magazin Seitenliste: 1 bis 120
+  // Magazin Seitenliste: 1 bis 46
   var magPages = [];
-  for (var pNum = 1; pNum <= 120; pNum++) {
+  for (var pNum = 1; pNum <= 46; pNum++) {
     magPages.push(pNum);
   }
 
@@ -447,14 +447,6 @@
       text: "Ein fotografisches und videografisches Experiment, inspiriert vom ikonischen Vertigo-Effekt aus dem Film 'La Haine'. Das Projekt kombiniert Porträtfotografie und Bewegtbild, um visuelle Spannung und eine immersive Atmosphäre zu erzeugen.",
       preview: "juniorintrotitelbild.png",
       media: { video: "juniorintro.mp4" }
-    },
-    {
-      title: "Die Stadt, die nie schläft",
-      kind: "Ausstellungsdesign",
-      year: "2026",
-      text: "Im Rahmen eines Hauptprojektes für die Uni haben wir uns eine Ausstellung für das Q Science Space überlegt. Hier habe ich mir mit meiner Partner:in zusammen das Konzept überlegt, es feingeschliffen und mich speziell um die Raumgestaltung gekümmert. Geplant und visuell dargestellt habe ich das mit Blender.",
-      preview: "installation with poeple.png",
-      media: { image: "installation with poeple.png" }
     }
   ];
 </script>
@@ -831,11 +823,22 @@
       pf.loadFromHTML(els);
       activeFlip = pf;
 
+      var currentPageIndex = 0;
       function updateLabel(i) {
-        var last = pages.length - 1, text;
-        if (i <= 0) text = "Cover";
-        else if (i >= last) text = "Rückseite";
-        else text = "Doppelseite";
+        currentPageIndex = i;
+        var total = pages.length;
+        var last = total - 1;
+        var portrait = pf.getOrientation && pf.getOrientation() === "portrait";
+        var text;
+        if (i <= 0) {
+          text = "Seite 1 von " + total + " · Cover – Klick weiter";
+        } else if (i >= last) {
+          text = "Seite " + total + " von " + total + " · Rückseite";
+        } else if (!portrait && i + 1 <= last) {
+          text = "Seite " + (i + 1) + "–" + (i + 2) + " von " + total;
+        } else {
+          text = "Seite " + (i + 1) + " von " + total;
+        }
         label.textContent = text;
       }
       updateLabel(0);
@@ -860,6 +863,7 @@
         if (activeFlip !== pf) return;
         fit();
         try { pf.update(); } catch (e) {}
+        updateLabel(currentPageIndex);
       };
       window.addEventListener("resize", flipResize);
 

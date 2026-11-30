@@ -64,19 +64,6 @@
   }
   #sound:hover { background: var(--sand); }
 
-  /* Button OHNE Kontur */
-  #cta {
-    position: fixed; right: 1.5rem; bottom: 1.2rem; z-index: 6;
-    font-weight: 800; font-size: 1.4rem; letter-spacing: -0.02em;
-    color: var(--rose); background: var(--ebony);
-    border: none; outline: none; border-radius: 999px;
-    padding: .8rem 1.6rem; text-decoration: none;
-    opacity: 0; pointer-events: none; transform: translateY(10px);
-    transition: opacity .4s, transform .4s;
-  }
-  #cta.show { opacity: 1; pointer-events: auto; transform: none; }
-  #cta:hover { background: var(--sand); color: var(--coffee); }
-
   #cursor { display: none; opacity: 0; }
   @media (hover: hover) and (pointer: fine) {
     body, a, button { cursor: none; }
@@ -126,7 +113,6 @@
 
 <p id="hint">tippe aufs Handy, um abzunehmen</p>
 <button id="sound" type="button">ton: an</button>
-<a id="cta" href="arbeiten.html">Weiter zu Amiras Arbeiten</a>
 <div id="enter">
   <button id="enterBtn" type="button">Eintreten</button>
   <p>mit Ton</p>
@@ -239,7 +225,7 @@
 
   var shellMat = phong(0x515335);   // Gehäuse: Ebony
   var darkMat  = phong(0x503429);   // Dark Coffee
-  var redMat   = phong(0xae5369);   // Navigationstaste: Rosewood
+  var navMat   = phong(0xae5369);   // Navigationstaste: Rosewood
   var keyMat   = phong(0xd58198);   // Old Rose
 
   /* ---------- Klassisches Nokia Handy ---------- */
@@ -280,9 +266,39 @@
   phone.add(led);
 
   /* Navigationstaste */
-  var nav = slab(0.8, 0.34, 0.17, 0.04, 0.03, redMat);
-  nav.position.set(0, 0.25, z0 + 0.02);
-  phone.add(nav);
+  var navGroup = new THREE.Group();
+  navGroup.position.set(0, 0.25, z0 + 0.02);
+  phone.add(navGroup);
+
+  var nav = slab(0.8, 0.34, 0.17, 0.04, 0.03, navMat);
+  navGroup.add(nav);
+
+  var navCanvas = document.createElement("canvas");
+  navCanvas.width = 320; navCanvas.height = 120;
+  var navCtx = navCanvas.getContext("2d");
+  var navTex = new THREE.CanvasTexture(navCanvas);
+  var navLab = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.68, 0.25),
+    new THREE.MeshBasicMaterial({ map: navTex, transparent: true, depthWrite: false })
+  );
+  navLab.position.set(0, 0, 0.02 + 0.03 + 0.006);
+  navGroup.add(navLab);
+
+  function updateNavLabel(ready) {
+    navCtx.clearRect(0, 0, 320, 120);
+    navCtx.textAlign = "center";
+    navCtx.textBaseline = "middle";
+    if (ready) {
+      navCtx.fillStyle = "#fff5f7";
+      navCtx.font = "bold 40px Helvetica, Arial, sans-serif";
+      navCtx.fillText("arbeiten →", 160, 62);
+    } else {
+      navCtx.fillStyle = "rgba(213, 129, 152, 0.85)";
+      navCtx.fillRect(112, 55, 96, 10);
+    }
+    navTex.needsUpdate = true;
+  }
+  updateNavLabel(false);
 
   /* Tastatur */
   function keyLabel(top, bottom) {
@@ -390,10 +406,10 @@
 
     // Sprechblase / Chat-Bubble
     sx.fillStyle = "rgba(255, 255, 255, 0.88)";
-    sx.fillRect(145, 20, 352, 320);
+    sx.fillRect(145, 20, 352, 265);
     sx.strokeStyle = INK;
     sx.lineWidth = 2;
-    sx.strokeRect(145, 20, 352, 320);
+    sx.strokeRect(145, 20, 352, 265);
 
     // Text in der Sprechblase
     sx.fillStyle = INK;
@@ -407,6 +423,16 @@
       remaining -= line.length;
       y += 28;
       if (remaining <= 0) break;
+    }
+
+    if (state === "done") {
+      sx.fillStyle = INK;
+      sx.fillRect(0, 295, 512, 65);
+      sx.fillStyle = LCD;
+      sx.textAlign = "center";
+      sx.font = "bold 24px " + FONT;
+      var arrow = (!reduceMotion && Math.floor(t * 2.5) % 2 === 0) ? " ↓" : "";
+      sx.fillText("weiter zu den arbeiten" + arrow, 256, 336);
     }
   }
 
@@ -518,9 +544,9 @@
   /* ---------- Ablauf ---------- */
   var state = "ringing"; // ringing -> typing -> done
   var typed = 0;
+  var navHovered = false, navPressed = false, navigating = false;
   var big = document.getElementById("big");
   var hint = document.getElementById("hint");
-  var cta = document.getElementById("cta");
 
   function answer() {
     if (state !== "ringing") return;
@@ -530,6 +556,20 @@
     big.classList.add("hide");
     hint.classList.add("off");
     if (cursorEl) cursorEl.className = "";
+  }
+
+  function finishTyping() {
+    typed = totalChars;
+    state = "done";
+    updateNavLabel(true);
+  }
+
+  function openPortfolio() {
+    if (navigating) return;
+    navigating = true;
+    navPressed = true;
+    beep(1100, 0, 0.07); beep(1480, 0.07, 0.11);
+    setTimeout(function () { window.location.href = "arbeiten.html"; }, 140);
   }
 
   /* ---------- Größe & Position ---------- */
@@ -554,28 +594,32 @@
   var cursorEl = document.getElementById("cursor");
   var cursorText = cursorEl ? cursorEl.querySelector("span") : null;
 
-  function overPhone(e) {
+  function hitTest(e, obj) {
     ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
     ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
     ray.setFromCamera(ndc, camera);
-    return ray.intersectObject(phone, true).length > 0;
+    return ray.intersectObject(obj, true).length > 0;
   }
 
   window.addEventListener("pointermove", function (e) {
     mx = (e.clientX / window.innerWidth) * 2 - 1;
     my = (e.clientY / window.innerHeight) * 2 - 1;
+    navHovered = entered && state === "done" && hitTest(e, navGroup);
     if (!cursorEl) return;
     cursorEl.style.opacity = 1;
     cursorEl.style.transform = "translate(" + e.clientX + "px," + e.clientY + "px)";
 
-    if (entered && state === "ringing" && overPhone(e)) {
-      cursorEl.className = "big"; 
+    if (entered && state === "ringing" && hitTest(e, phone)) {
+      cursorEl.className = "big";
       if (cursorText) cursorText.textContent = "abnehmen";
+    } else if (navHovered) {
+      cursorEl.className = "big";
+      if (cursorText) cursorText.textContent = "arbeiten";
     } else if (e.target.closest && e.target.closest("a, button")) {
-      cursorEl.className = "link"; 
+      cursorEl.className = "link";
       if (cursorText) cursorText.textContent = "";
     } else {
-      cursorEl.className = ""; 
+      cursorEl.className = "";
       if (cursorText) cursorText.textContent = "";
     }
   });
@@ -583,8 +627,20 @@
   window.addEventListener("pointerdown", function (e) {
     // Links & Buttons verlinken normal, ohne dass das 3D-Handy dazwischenfunkt
     if (e.target.closest && e.target.closest("a, button")) return;
+    if (!entered) return;
 
-    if (entered && overPhone(e)) answer();
+    if (state === "ringing" && hitTest(e, phone)) answer();
+    else if (state === "typing" && hitTest(e, navGroup)) finishTyping();
+    else if (state === "done" && hitTest(e, navGroup)) openPortfolio();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (!entered || state !== "done") return;
+    if (e.target && e.target.closest && e.target.closest("a, button")) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openPortfolio();
+    }
   });
 
   /* ---------- Animation ---------- */
@@ -622,13 +678,21 @@
 
       if (state === "typing") {
         typed += dt * 30;
-        if (typed >= totalChars) { typed = totalChars; state = "done"; cta.classList.add("show"); }
+        if (typed >= totalChars) finishTyping();
       }
       drawTyped(typed, t);
     }
     screenTex.needsUpdate = true;
     var ledOn = state === "ringing" ? Math.floor(t * 4) % 2 === 0 : true;
     led.material.color.setHex(ledOn ? 0xd58198 : 0x503429);
+
+    var pulse = (state === "done" && !reduceMotion) ? (0.5 + 0.5 * Math.sin(t * 4)) : 0;
+    var navTargetZ = z0 + 0.02 + (navPressed ? -0.025 : (navHovered ? 0.02 : 0));
+    var navTargetScale = navPressed ? 0.96 : (navHovered ? 1.07 : (1 + pulse * 0.035));
+    navGroup.position.z += (navTargetZ - navGroup.position.z) * 0.25;
+    navGroup.scale.setScalar(navGroup.scale.x + (navTargetScale - navGroup.scale.x) * 0.25);
+    navMat.emissive.setHex(navHovered ? 0x3b131c : (state === "done" ? 0x1e090e : 0x000000));
+    navMat.emissiveIntensity = navHovered ? 1 : (0.5 + pulse * 0.7);
 
     var k = 1 - Math.pow(0.0015, dt);
     cur.ry += (targetRy - cur.ry) * k;
